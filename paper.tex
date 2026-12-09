@@ -1,0 +1,165 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec,xeCJK,amsmath,amssymb,amsthm,booktabs}
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=blue,urlcolor=blue]{hyperref}
+\setCJKmainfont[BoldFont=FandolHei-Regular.otf]{FandolSong-Regular.otf}
+\linespread{1.16}
+\setlength{\parskip}{0.32em}
+\setlength{\parindent}{2em}
+\renewcommand{\abstractname}{摘要}
+\renewcommand{\proofname}{证明}
+\renewcommand{\refname}{参考文献}
+\newtheorem{theorem}{定理}
+\hypersetup{pdftitle={多模型替换评审的最少标注量}}
+\begin{document}
+\begin{center}
+{\LARGE\bfseries 多模型替换评审的最少标注量\par}
+\vspace{0.4em}
+{\large 面向重叠子群的可验证配对审计\par}
+\end{center}
+
+\begin{abstract}
+模型替换评审常需在同一批样本上比较多个候选与现行模型，并检查可能重叠的子群。本文研究标签待审核时，如何用尽量少的标注，让所有配对错误率差的确定性区间达到给定宽度。对任意单项比较，未审核分歧的数量精确决定区间宽度。由此可将联合审核计划等价转化为有容量的整数多重覆盖，并通过相同覆盖签名压缩问题。整数可行计划与有理数下界相等时，预算最优性可独立检查。Lean~4 检查了二分类区间、宽度条件和预算下界中的关键整数不等式。对 Adult 和 Bank Marketing 的冻结测试批次，在四个候选、五个群组和 5 个百分点的宽度目标下，最少分别需要审核 892 条与 142 条，较审核全部分歧减少 53.4\% 与 68.4\%。全局贪心分别需要 905 条和 142 条。精确求解在该实验中的主要额外价值是验证最少需要多少标注。
+\end{abstract}
+\noindent\textbf{关键词}\quad 模型评估，标注预算，多重覆盖，部分识别，形式化验证
+
+\section{问题与已有工作}
+
+模型替换前，评审人员通常需要知道候选模型的错误率有没有恶化，以及有没有在某个重要群组上恶化。如果一批样本的预测已经全部生成，但人工标注尚未完成，直接审核所有样本的成本可能较高。错误率差是一个配对量，同一样本上两个模型预测相同，便无需知道真值也能确定其差值为零。多个候选共用现行模型时，同一次标注也能够服务所有包含该样本的群组和模型比较。
+
+Active Testing 通过选择测试样本来降低评估所需的标注量，并研究主动抽样下的估计偏差和方差 \cite{kossen}。DiffUse 从不同生成模型的输出差异中挑选值得人工比较的实例 \cite{diffuse}。本文关注冻结批次上的确定性目标。每个候选和群组的错误率差区间需达到预先指定的宽度，保证适用于所有未见标签的完成方式。本文复用集合多重覆盖的既有优化结构 \cite{multicover}，研究从配对分类误差到最小审核预算的精确归约，以及如何随计划交付可检查的最优性见证。
+
+\section{冻结批次上的配对风险区间}
+
+设批次索引为 \(\{1,\ldots,N\}\)，现行模型的预测是 \(a_i\)，第 \(j\) 个候选预测是 \(b_{ij}\)，真实标签为 \(y_i\)。所有预测及群组在审核前固定。一个群组 \(g\) 对应非空子集 \(G_g\)，其大小为 \(n_g\)。允许两个群组共享样本。比较 \(t=(j,g)\) 的有限总体错误率差定义为
+\[
+   R_{jg}=\frac1{n_g}\sum_{i\in G_g}
+           \big(\mathbf 1[b_{ij}\ne y_i]-\mathbf 1[a_i\ne y_i]\big).
+\]
+正值表示候选错误率更高。令 \(S\) 为已审核样本集，\(s_t\) 为组内已审核样本的差值之和，\(D_t=\{i\in G_g:a_i\ne b_{ij}\}\)，\(r_t=|D_t\setminus S|\)。
+
+\begin{theorem}[区间有效且端点可达]
+固定任意比较 \(t=(j,g)\)。在所有与已审核标签一致的标签完成方式中，错误率差的最小值和最大值分别是
+\[
+           \frac{s_t-r_t}{n_g},\qquad \frac{s_t+r_t}{n_g}.
+\]
+因此，包含该比较所有可能错误率差的最窄闭区间宽度是 \(2r_t/n_g\)。
+\end{theorem}
+\begin{proof}
+预测一致的样本对差值贡献零。预测不同且还未审核的样本，每项差值都在 \([-1,1]\) 内。把这些样本的未见标签分别设为候选预测，可以同时使本项比较中所有未知差值等于 \(-1\)。改为现行模型的预测则同时得到 \(+1\)。已审核标签保持原值，故两个端点都能达到。
+\end{proof}
+
+这个区间是对单项比较取的边际范围。不同候选的端点可能需要相冲突的标签，因此各区间的笛卡尔积可能大于联合可达集合。宽度目标逐项定义，下面的审核预算只需各边际宽度。定理允许有限标签集中的多分类预测，附带的 Lean 文件形式化了二分类实例。
+
+\section{最小审核预算与可检查见证}
+
+\subsection{整数覆盖归约}
+
+令 \(w_t\) 是比较 \(t\) 的最大允许宽度，按错误率的比例计。令 \(c_t=\lfloor w_t n_g/2\rfloor\)，\(d_t=\max(0,|D_t|-c_t)\)。从定理 1 得到
+\[
+     \frac{2r_t}{n_g}\leq w_t
+     \quad\Longleftrightarrow\quad
+     |S\cap D_t|\geq d_t .
+\]
+选择样本 \(i\) 审核一次，该样本就给所有包含它的 \(D_t\) 各贡献一次覆盖。定义 \(A_{ti}=\mathbf 1[i\in D_t]\)，最少均价标注数由下式给出。
+\[
+  \min_{z_i\in\{0,1\}}\sum_i z_i,\qquad Az\geq d.
+\]
+该归约也给出一个适应性下界。若策略可以视已审核标签决定下一条审核对象，但承诺任意标签下所有区间均达到指定宽度，那么其每条成功终止路径上的审核集都必须满足同一个覆盖条件。固定的最优审核集已经达到该下界。这个结论依赖目标为宽度。若目标改为验证某候选的错误率差是否低于门槛，已审核差值会改变区间位置，自适应决策仍可能有价值。
+
+\subsection{压缩与独立预算下界}
+
+具有相同非零列 \(A_{\cdot i}\) 的样本组成一个签名类 \(s\)，容量为 \(m_s\)。把同一签名的选择合并成计数 \(x_s\in\{0,\ldots,m_s\}\)，得
+\[
+    \min \sum_s x_s,\qquad \sum_s A_{ts}x_s\geq d_t .
+\]
+任意原始审核集汇总成相同代价的计数。反过来，从每个签名类取任意 \(x_s\) 条不同样本即可还原，因此压缩保留最优值。全零签名对宽度无贡献。
+
+\begin{theorem}[有理数预算下界]
+选取整数 \(K>0\) 与非负整数乘子 \(\lambda_t\)，令
+\(\nu_s=\max(0,\sum_t A_{ts}\lambda_t-K)\)。任意可行审核计划均满足
+\[
+    \sum_s x_s\ \geq\
+    \left\lceil\frac{\sum_t\lambda_t d_t-\sum_s \nu_s m_s}{K}\right\rceil.
+\]
+\end{theorem}
+\begin{proof}
+由覆盖约束和 \(\lambda_t\geq0\)，有
+\(\sum_t\lambda_t d_t\leq\sum_s x_s\sum_t A_{ts}\lambda_t\)。
+第二项至多 \(K\sum_s x_s+\sum_s m_s\nu_s\)，因为 \(0\leq x_s\leq m_s\)。移项后取整数上整。
+\end{proof}
+
+实现从线性松弛获得候选乘子，转为固定分母的整数后重新计算下界。证明对任意非负整数乘子有效，浮点舍入至多改变见证强度。把上式右端与一组通过覆盖检查的审核数量比较，相等便可确认最优。若下界未达到可行数量，该见证仅给出最优值所在的区间。
+
+全局贪心选择当前覆盖缺额最多的签名，计算便宜，但一般不能保证最优。例如六个约束各需覆盖一次，三个可审核样本的覆盖集合为 \(\{1,2,3,4\}\)、\(\{1,2,5\}\) 和 \(\{3,4,6\}\)。贪心先选第一项，最终仍需另外两项。两条后选样本已覆盖全部约束。这个构造说明贪心可能需要更多标注，实际差距仍应由数据检验。
+
+\section{实验设计}
+
+UCI Adult 使用其官方训练与测试文件，共 32\,561 条训练数据、16\,281 条测试数据 \cite{adult}。审核群组为全体、年龄小于 40、年龄至少 40、女性及男性。性别用于分组，和调查权重一同排除在模型输入之外。UCI Bank Marketing 采用 \texttt{bank-full.csv}，按固定种子划出 31\,647 条训练数据、13\,564 条审核样本 \cite{bank}。群组为全体、两个年龄分组、有无以前营销联系。模型输入移除通话时长，该特征在通话完成前无法取得。
+
+两项任务均使用逻辑回归作为现行模型，候选为直方图梯度提升、随机森林、极端随机树和单棵有深度限制的决策树。预处理仅在训练集上拟合，审核集的真实标签不进入训练或审核计划生成。两个任务各有 \(4\times5=20\) 条约束。考察所有比较要求 2、5、10 个百分点的区间全宽，5 个百分点为主要设置。方案冻结后，按审核计划回放已审核标签，并用全部标签核对各区间。
+
+基线包括全分歧审核、全局贪心、逐约束共享审核和分歧样本随机审核。逐约束方法按固定顺序处理候选与群组，已选标签可以复用。随机方法在分歧并集上洗牌，取第一个满足全部约束的前缀。后二者用相同的 20 个离线行顺序，报告中位数。复现包还保留全批次随机基线。各基线均检查是否达到相同宽度目标。
+
+\section{结果与证据}
+
+\begin{center}
+\begin{tabular}{lrrrrrr}
+\toprule
+数据 & 全宽目标 & 最少审核 & 贪心 & 逐约束 & 随机分歧 & 全分歧 \\
+\midrule
+Adult & 2 pp  & 1437 & 1446 & 1674 & 1722 & 1916\\
+Adult & 5 pp  & 892  & 905  & 1312 & 1428 & 1916\\
+Adult & 10 pp & 384  & 386  & 706.5 & 927.5 & 1916\\
+Bank & 2 pp  & 227  & 227  & 307 & 389 & 449\\
+Bank & 5 pp  & 142  & 142  & 173 & 299.5 & 449\\
+Bank & 10 pp & 52   & 52   & 76 & 136 & 449\\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent 表中数量为需审核的不同样本数。随机基线的中位数可以为半整数，pp 表示百分点。
+
+在主要设置，最少审核数分别为 892 和 142，比全分歧审核少 53.4\% 和 68.4\%，比逐约束基线的中位数少 32.0\% 和 17.9\%。相较全局贪心，Adult 节省 13 条，Bank 持平。Adult 的 1\,916 条非零覆盖行压缩为 57 类，Bank 的 449 条压缩为 47 类。六个设置的有理数下界均与可行审核数相同。全部 120 个全标注错误率差都落在对应证书区间内。
+
+宽度合格不等同于批准替换。以“每个群组的候选错误率至多比现行模型高 1 个百分点”为示例门槛，在 5 个百分点设置下，Adult 的四个候选均未得到批准证书。Bank 的随机森林与极端随机树可验证满足该门槛，其余结果尚无法判定。在 2 个百分点设置下，Adult 有三个、Bank 有四个候选可获证书。是否可以批准仍由区间位置决定。
+
+Lean~4.24.0 使用二分类逐项损失差检查区间有效性、两个端点存在及宽度等价，并在给定覆盖加权不等式的前提下检查定理 2 中的整数预算下界。四项定理都有完整证明。签名压缩、Python 实现及求解器行为由纸面推导和独立检验覆盖。穷举程序检查了 256 个区间问题的 1\,634 种标签完成方式，以及 128 个覆盖问题的 8\,696 个审核子集，逐个比较端点、宽度等价、压缩最优值和预算下界。
+
+\section{适用范围}
+
+结论针对预测和群组被冻结的批次。标签按无误差假定，同一样本的标签可复用，审核费用按条等价。实验回放已有标签，评价了标注量与可证明区间，未测量实际审核工时或证明未来流量的风险差。若审核人员有分歧，需要先定义标签裁定策略。若漏报和误报的损失不同、审核成本异质，或关注 AUC 等非逐项可加指标，应重新推导界和预算条件。
+
+最窄边际区间允许任意与已知事实一致的标签。领域约束若能排除部分标签组合，或业务接受抽样置信水平，则可能进一步缩小不确定性。要求比宽度更紧的判定时，可以先固定审批阈值，再比较以确定性判定结果为目标的自适应审查策略。
+
+\section*{复现}
+复现包包含 Python 实现、版本清单、两项公开数据的来源与哈希、六组审核计划和整数见证，以及独立校验程序。保持版本一致后，运行 \texttt{python check.py} 检查小规模可枚举实例，运行 \texttt{python verify\_results.py results} 校验随附的计划，运行 \texttt{python benchmark.py} 重跑数据实验。运行 \texttt{lean Audit.lean} 检查 Lean 定理，无需 Mathlib。
+
+\begin{thebibliography}{9}
+\bibitem{kossen}
+Jannik Kossen, Sebastian Farquhar, Yarin Gal, and Tom Rainforth.
+Active Testing: Sample-Efficient Model Evaluation.
+\textit{ICML}, 2021.
+\href{https://proceedings.mlr.press/v139/kossen21a.html}{PMLR 139}.
+
+\bibitem{diffuse}
+Shir Ashury Tahan, Ariel Gera, Benjamin Sznajder, Leshem Choshen, Liat Ein Dor, and Eyal Shnarch.
+Label-Efficient Model Selection for Text Generation.
+\textit{ACL}, 2024.
+\href{https://aclanthology.org/2024.acl-long.456/}{ACL Anthology 2024.acl-long.456}.
+
+\bibitem{multicover}
+Qiang-Sheng Hua, Dongxiao Yu, Francis C. M. Lau, and Yuexuan Wang.
+Exact Algorithms for Set Multicover and Multiset Multicover Problems.
+2009.
+\href{https://doi.org/10.1007/978-3-642-10631-6_6}{DOI: 10.1007/978-3-642-10631-6\_6}.
+
+\bibitem{adult}
+Barry Becker and Ronny Kohavi. Adult. UCI Machine Learning Repository, 1996.
+\href{https://archive.ics.uci.edu/dataset/2/adult}{UCI Adult}.
+
+\bibitem{bank}
+Sérgio Moro, Paulo Rita, and Paulo Cortez.
+Bank Marketing. UCI Machine Learning Repository, 2012.
+\href{https://archive.ics.uci.edu/dataset/222/bank+marketing}{UCI Bank Marketing}.
+\end{thebibliography}
+\end{document}

@@ -1,0 +1,6 @@
+__pycache__/
+.venv/
+replay-results/
+*.aux
+*.log
+*.out
